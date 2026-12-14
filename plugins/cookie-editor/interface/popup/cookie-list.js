@@ -11,6 +11,11 @@ import { ExportFormats } from '../lib/options/exportFormats.js';
 import { OptionsHandler } from '../lib/optionsHandler.js';
 import { PermissionHandler } from '../lib/permissionHandler.js';
 import { ThemeHandler } from '../lib/themeHandler.js';
+import {
+  buildTxtFilename,
+  createCookiesTxt,
+  downloadTextFile,
+} from '../lib/txtExport.js';
 import { CookieHandlerPopup } from './cookieHandlerPopup.js';
 
 (function () {
@@ -351,6 +356,10 @@ import { CookieHandlerPopup } from './cookieHandlerPopup.js';
       }
       handleExportButtonClick();
     });
+
+    document
+      .getElementById('save-cookies-txt')
+      ?.addEventListener('click', saveCookiesToTxt);
 
     document.getElementById('import-cookies').addEventListener('click', () => {
       if (disableButtons) {
@@ -927,6 +936,30 @@ import { CookieHandlerPopup } from './cookieHandlerPopup.js';
     // This should not happen anyway ;)
     // eslint-disable-next-line no-func-assign
     createHtmlFormCookie = createHtmlForCookie;
+  }
+
+  /**
+   * Saves all cookies for the current tab to a timestamped text file.
+   */
+  function saveCookiesToTxt() {
+    if (disableButtons) {
+      return;
+    }
+
+    const cookies = Object.values(loadedCookies).map(item => item.cookie);
+    if (cookies.length === 0) {
+      sendNotification('当前页面没有可保存的 Cookie');
+      return;
+    }
+
+    try {
+      const filename = buildTxtFilename(cookies, getCurrentTabUrl());
+      downloadTextFile(filename, createCookiesTxt(cookies));
+      sendNotification(`Cookie 已保存为 ${filename}`);
+    } catch (error) {
+      console.error(error);
+      sendNotification(error.message || String(error));
+    }
   }
 
   /**

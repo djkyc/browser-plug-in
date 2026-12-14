@@ -1,7 +1,11 @@
 // 汉化版在线更新检查：读仓库里本插件文件夹的 version.json 比对版号。
 // 仓库是 djkyc/browser-plug-in，插件统一放在 plugins/ 下，每个插件读自己那份。
-export const UPDATE_JSON_URL =
+const DIRECT_UPDATE_JSON_URL =
   'https://raw.githubusercontent.com/djkyc/browser-plug-in/main/plugins/cookie-editor/version.json';
+const ACCELERATED_UPDATE_JSON_URL =
+  'https://ghfast.top/https://raw.githubusercontent.com/djkyc/browser-plug-in/main/plugins/cookie-editor/version.json';
+
+export const UPDATE_JSON_URL = ACCELERATED_UPDATE_JSON_URL;
 
 function compareVersion(a, b) {
   const pa = String(a).split('.').map(n => parseInt(n, 10) || 0);
@@ -23,19 +27,29 @@ function compareVersion(a, b) {
  */
 export async function checkForUpdate() {
   const current = chrome.runtime.getManifest().version;
-  const res = await fetch(UPDATE_JSON_URL, {
-    headers: { Accept: 'application/json' },
-    cache: 'no-cache',
-  });
-  if (!res.ok) {
-    throw new Error('version.json 返回 ' + res.status);
+  let lastError;
+
+  for (const url of [ACCELERATED_UPDATE_JSON_URL, DIRECT_UPDATE_JSON_URL]) {
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        throw new Error('version.json 返回 ' + res.status);
+      }
+      const data = await res.json();
+      return {
+        current,
+        latest: data.version,
+        url: data.url,
+        download: data.download,
+        hasUpdate: compareVersion(data.version, current) > 0,
+      };
+    } catch (error) {
+      lastError = error;
+    }
   }
-  const data = await res.json();
-  return {
-    current,
-    latest: data.version,
-    url: data.url,
-    download: data.download,
-    hasUpdate: compareVersion(data.version, current) > 0,
-  };
+
+  throw lastError;
 }

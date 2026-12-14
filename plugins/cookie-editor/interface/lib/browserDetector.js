@@ -22,14 +22,49 @@ export class BrowserDetector {
       /* empty */
     }
 
-    if (Env.browserName === '@@browser_name') {
-      Env.browserName = Browsers.Chrome;
-      console.warn(
-        'undefined browser name, using ' + Env.browserName + ' as fallback'
-      );
+    if (
+      Env.browserName === '@@browser_name' ||
+      !Object.values(Browsers).includes(Env.browserName)
+    ) {
+      Env.browserName = this.detectBrowserName();
     }
+  }
 
-    console.log(Env.browserName);
+  /**
+   * Detects the browser at runtime when no build-time value is available.
+   * @return {string} Browser name from Browsers.
+   */
+  detectBrowserName() {
+    const userAgent =
+      typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const brands =
+      typeof navigator !== 'undefined' && navigator.userAgentData
+        ? navigator.userAgentData.brands || []
+        : [];
+    const brandNames = brands.map(brand => brand.brand).join(' ');
+
+    if (/Edg(?:e|A|iOS)?\//i.test(userAgent) || /Microsoft Edge/i.test(brandNames)) {
+      return Browsers.Edge;
+    }
+    if (
+      /Firefox\//i.test(userAgent) ||
+      /Firefox/i.test(brandNames) ||
+      typeof browser !== 'undefined'
+    ) {
+      return Browsers.Firefox;
+    }
+    if (/OPR\//i.test(userAgent) || /Opera/i.test(brandNames)) {
+      return Browsers.Opera;
+    }
+    if (
+      /Safari\//i.test(userAgent) &&
+      !/Chrome\//i.test(userAgent) &&
+      !/Chromium\//i.test(userAgent) &&
+      !/Edg(?:e|A|iOS)?\//i.test(userAgent)
+    ) {
+      return Browsers.Safari;
+    }
+    return Browsers.Chrome;
   }
 
   /**

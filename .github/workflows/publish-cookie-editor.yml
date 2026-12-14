@@ -1,0 +1,103 @@
+name: Publish Cookie-Editor
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugins/cookie-editor/**"
+      - "userscripts/cookie-editor/**"
+      - ".github/workflows/publish-cookie-editor.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event_name == "workflow_dispatch" || contains(github.event.head_commit.message, "[release cookie-editor]")
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read versions
+        id: versions
+        run: |
+          EXT_VERSION=$(python3 -c "import json; print(json.load(open('plugins/cookie-editor/manifest.json'))['version'])")
+          USER_VERSION=$(python3 -c "import json; print(json.load(open('userscripts/cookie-editor/version.json'))['version'])")
+          SCRIPT_VERSION=$(sed -nE 's|^// @version[[:space:]]+([^[:space:]]+).*|\1|p' userscripts/cookie-editor/cookie-editor.user.js)
+          if [ "$USER_VERSION" != "$SCRIPT_VERSION" ]; then
+            echo "::error::Tampermonkey version.json ($USER_VERSION) does not match script metadata ($SCRIPT_VERSION)"
+            exit 1
+          fi
+          echo "ext_version=$EXT_VERSION" >> "$GITHUB_OUTPUT"
+          echo "user_version=$USER_VERSION" >> "$GITHUB_OUTPUT"
+          echo "ext_tag=cookie-editor-v$EXT_VERSION" >> "$GITHUB_OUTPUT"
+          echo "user_tag=cookie-editor-tampermonkey-v$USER_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Build extension zip
+        run: |
+          VERSION="${{ steps.versions.outputs.ext_version }}"
+          cd plugins
+          zip -r "../cookie-editor-v${VERSION}.zip" cookie-editor -x "*/.git/*" "*/node_modules/*"
+          cd ..
+
+      - name: Stage userscript asset
+        run: |
+          cp userscripts/cookie-editor/cookie-editor.user.js cookie-editor-tampermonkey.user.js
+
+      - name: Create or update releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EXT_TAG: ${{ steps.versions.outputs.ext_tag }}
+          USER_TAG: ${{ steps.versions.outputs.user_tag }}
+          EXT_VERSION: ${{ steps.versions.outputs.ext_version }}
+          USER_VERSION: ${{ steps.versions.outputs.user_version }}
+        run: |
+          if gh release view "$EXT_TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$EXT_TAG" "cookie-editor-v${EXT_VERSION}.zip" --repo "$REPO" --clobber
+          else
+            gh release create "$EXT_TAG" "cookie-editor-v${EXT_VERSION}.zip" \
+              --repo "$REPO" \
+              --title "Cookie-Editor 汉化版 v${EXT_VERSION}" \
+              --notes "新增保存 TXT、运行时浏览器识别和 GitHub 账号文件名识别。下载地址已接入加速源。"
+          fi
+
+          if gh release view "$USER_TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$USER_TAG" cookie-editor-tampermonkey.user.js --repo "$REPO" --clobber
+          else
+            gh release create "$USER_TAG" cookie-editor-tampermonkey.user.js \
+              --repo "$REPO" \
+              --title "Cookie-Editor Tampermonkey 版 v${USER_VERSION}" \
+              --notes "Tampermonkey 独立版，支持 Cookie 管理、保存 TXT 和在线更新。"
+          fi
+
+      - name: Delete old Cookie-Editor releases and tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EXT_TAG: ${{ steps.versions.outputs.ext_tag }}
+          USER_TAG: ${{ steps.versions.outputs.user_tag }}
+        run: |
+          TAGS=$(gh release list --repo "$REPO" --limit 100 --json tagName --jq ".[].tagName" | grep -E "^cookie-editor(-tampermonkey)?-v" || true)
+          for tag in $TAGS; do
+            if [ "$tag" = "$EXT_TAG" ] || [ "$tag" = "$USER_TAG" ]; then
+              continue
+            fi
+            echo "Deleting old release: $tag"
+            gh release delete "$tag" --repo "$REPO" --yes || true
+            gh api "repos/$REPO/git/refs/tags/$tag" -X DELETE >/dev/null 2>&1 || true
+          done
+
+      - name: Verify release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EXT_TAG: ${{ steps.versions.outputs.ext_tag }}
+          USER_TAG: ${{ steps.versions.outputs.user_tag }}
+        run: |
+          gh release view "$EXT_TAG" --repo "$REPO" --json tagName,assets --jq '.tagName + " " + ([.assets[].name] | join(","))'
+          gh release view "$USER_TAG" --repo "$REPO" --json tagName,assets --jq '.tagName + " " + ([.assets[].name] | join(","))'

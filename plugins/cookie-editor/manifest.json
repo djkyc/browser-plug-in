@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "Cookie-Editor 汉化版",
-	"version": "1.13.0",
+	"version": "1.13.0.3",
 	"author": "Moustachauve",
 	"description": "简单强大的 Cookie 编辑器：不用离开当前标签页，就能快速新建、编辑、删除 Cookie。汉化版，基于 Moustachauve/cookie-editor v1.13.0。",
 	"offline_enabled": true,
@@ -47,6 +47,7 @@
 	},
 	"incognito": "split",
 	"host_permissions": [
-		"https://raw.githubusercontent.com/*"
+		"https://raw.githubusercontent.com/*",
+		"https://ghfast.top/*"
 	]
 }
