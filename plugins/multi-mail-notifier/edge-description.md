@@ -21,7 +21,7 @@ Multi Mail Notifier checks all your Gmail, Outlook, Hotmail, Live and Proton Mai
 
 **Privacy**
 - Your mail is read only to show it to you. Nothing is sent to any third-party server except the mail providers themselves (Google, Microsoft, Proton) and your own WebDAV server if you enable backup.
-- See the full privacy policy: https://github.com/djkyc/browser-plug-in/blob/main/multi-mail-notifier/PRIVACY.md
+- See the full privacy policy: https://github.com/djkyc/browser-plug-in/blob/main/plugins/multi-mail-notifier/PRIVACY.md
 
 **Note**
 - This extension is not affiliated with Google, Microsoft, or Proton.

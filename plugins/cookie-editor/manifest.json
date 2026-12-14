@@ -1,0 +1,52 @@
+{
+	"manifest_version": 3,
+	"name": "Cookie-Editor 汉化版",
+	"version": "1.13.0",
+	"author": "Moustachauve",
+	"description": "简单强大的 Cookie 编辑器：不用离开当前标签页，就能快速新建、编辑、删除 Cookie。汉化版，基于 Moustachauve/cookie-editor v1.13.0。",
+	"offline_enabled": true,
+	"minimum_chrome_version": "119",
+	"background": {
+		"service_worker": "cookie-editor.js",
+		"type": "module"
+	},
+	"action": {
+		"default_icon": {
+			"16": "icons/cookie-16-filled.png",
+			"19": "icons/cookie-19-filled.png",
+			"32": "icons/cookie-32-filled.png",
+			"48": "icons/cookie-48-filled.png"
+		},
+		"default_title": "Cookie-Editor 汉化版",
+		"default_popup": "interface/popup/cookie-list.html"
+	},
+	"side_panel": {
+		"default_path": "interface/sidepanel/cookie-list.html"
+	},
+	"devtools_page": "interface/devtools/devtool.html",
+	"options_ui": {
+		"page": "interface/options/options.html"
+	},
+	"permissions": [
+		"cookies",
+		"tabs",
+		"storage",
+		"sidePanel",
+		"notifications",
+		"alarms"
+	],
+	"optional_host_permissions": [
+		"<all_urls>"
+	],
+	"icons": {
+		"16": "icons/cookie-16-filled.png",
+		"19": "icons/cookie-19-filled.png",
+		"32": "icons/cookie-32-filled.png",
+		"48": "icons/cookie-48-filled.png",
+		"128": "icons/cookie-128-filled.png"
+	},
+	"incognito": "split",
+	"host_permissions": [
+		"https://raw.githubusercontent.com/*"
+	]
+}

@@ -1,27 +1,37 @@
-# multi-mail-notifier 自动发布
+# 通用插件发布（plugins/ 下每个插件都能用）
 # 用法（每次发新版只做这 3 步，剩下的全自动）：
-#   1. 改代码，multi-mail-notifier/manifest.json 里版号升一位（比如 1.15.46 → 1.15.47）
+#   1. 改代码，plugins/<插件名>/manifest.json 里版号升一位
 #   2. git add / git commit / git push 到 main
-#   3. 打 tag 并推上去：git tag multi-mail-notifier-v1.15.47 && git push origin multi-mail-notifier-v1.15.47
+#   3. 打 tag 并推上去：git tag <插件名>-v<版号> && git push origin <插件名>-v<版号>
+#      例：git tag multi-mail-notifier-v1.15.93 && git push origin multi-mail-notifier-v1.15.93
+#          git tag cookie-editor-v1.13.0 && git push origin cookie-editor-v1.13.0
 # 工作流收到 tag 后自动做：
-#   - 校验 manifest.json 的版号跟 tag 对得上（对不上就报错停住，防止发错版）
-#   - 按 tag 生成 multi-mail-notifier/version.json（version / url / download）
-#   - 把 multi-mail-notifier/ 文件夹打成 multi-mail-notifier-v1.15.47.zip
+#   - 从 tag 解析插件名和版号，校验 plugins/<插件名>/manifest.json 的版号对得上
+#   - 按 tag 生成 plugins/<插件名>/version.json（version / url / download）
+#   - 把 plugins/<插件名>/ 文件夹打成 <插件名>-v<版号>.zip（zip 里顶层就是插件文件夹）
 #   - 在 GitHub 上建 Release（tag 就是这次的 tag），把 zip 传上去
-#   - 把新版的 version.json 提交回 main（以后你不用再手动改 version.json 了）
-# 扩展那边每 12 小时读一次 version.json，读到新版就弹通知，用户点通知去下载。
-name: Release multi-mail-notifier
+#   - 把新版 version.json 提交回 main；multi-mail-notifier 还同步一份到旧路径
+#     multi-mail-notifier/version.json，兼容 2026-12-14 移入 plugins/ 之前装的旧版
+# 插件那边每 12 小时读自己文件夹的 version.json，读到新版就弹通知，用户点通知去下载。
+name: Release plugin
 
 on:
   push:
     tags:
-      - 'multi-mail-notifier-v*'
-  # 没装 git 时的手动入口：GitHub 网页 → Actions → 选这个工作流 → Run workflow → 填版号 → Run。
-  # 不用打 tag，工作流自己会建 tag、建 Release。
+      - '*-v*'
+  # 没装 git 时的手动入口：GitHub 网页 → Actions → 选这个工作流 → Run workflow
+  # → 选插件、填版号 → Run。不用打 tag，工作流自己会建 tag、建 Release。
   workflow_dispatch:
     inputs:
+      plugin:
+        description: '要发布的插件（plugins/ 下的文件夹名）'
+        required: true
+        type: choice
+        options:
+          - multi-mail-notifier
+          - cookie-editor
       version:
-        description: '要发布的版号（比如 1.15.46，不用带 v）'
+        description: '要发布的版号（比如 1.15.93，不用带 v）'
         required: true
         type: string
 
@@ -37,23 +47,31 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Get version
+      - name: Get plugin and version
         id: ver
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            PLUGIN="${{ inputs.plugin }}"
             VERSION="${{ inputs.version }}"
-            TAG="multi-mail-notifier-v${VERSION}"
+            TAG="${PLUGIN}-v${VERSION}"
           else
             TAG="${GITHUB_REF_NAME}"
-            VERSION="${TAG#multi-mail-notifier-v}"
+            PLUGIN="$(echo "$TAG" | sed -E 's/-v[0-9]+(\.[0-9]+)*$//')"
+            VERSION="$(echo "$TAG" | sed -E 's/^.*-v//')"
           fi
+          if [ ! -f "plugins/${PLUGIN}/manifest.json" ]; then
+            echo "::error::plugins/${PLUGIN}/manifest.json 不存在，tag 格式应为 <插件名>-v<版号>"
+            exit 1
+          fi
+          echo "plugin=$PLUGIN" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Tag: $TAG, version: $VERSION"
+          echo "Plugin: $PLUGIN, tag: $TAG, version: $VERSION"
 
       - name: Check manifest version matches tag
         run: |
-          MANIFEST_VERSION=$(python3 -c "import json; print(json.load(open('multi-mail-notifier/manifest.json'))['version'])")
+          PLUGIN="${{ steps.ver.outputs.plugin }}"
+          MANIFEST_VERSION=$(python3 -c "import json; print(json.load(open('plugins/${PLUGIN}/manifest.json'))['version'])")
           echo "manifest.json version: $MANIFEST_VERSION"
           if [ "$MANIFEST_VERSION" != "${{ steps.ver.outputs.version }}" ]; then
             echo "::error::manifest.json version ($MANIFEST_VERSION) does not match tag version (${{ steps.ver.outputs.version }})"
@@ -62,51 +80,66 @@ jobs:
 
       - name: Write version.json
         run: |
+          PLUGIN="${{ steps.ver.outputs.plugin }}"
           python3 - <<'PY'
-          import json
+          import json, os
+          plugin = os.environ["PLUGIN"]
           version = "${{ steps.ver.outputs.version }}"
           data = {
               "version": version,
-              "url": f"https://github.com/djkyc/browser-plug-in/releases/tag/multi-mail-notifier-v{version}",
-              "download": f"https://github.com/djkyc/browser-plug-in/releases/download/multi-mail-notifier-v{version}/multi-mail-notifier-v{version}.zip",
+              "url": f"https://github.com/djkyc/browser-plug-in/releases/tag/{plugin}-v{version}",
+              "download": f"https://github.com/djkyc/browser-plug-in/releases/download/{plugin}-v{version}/{plugin}-v{version}.zip",
           }
-          with open("multi-mail-notifier/version.json", "w", encoding="utf-8") as f:
+          with open(f"plugins/{plugin}/version.json", "w", encoding="utf-8") as f:
               json.dump(data, f, ensure_ascii=False)
               f.write("\n")
-          print(open("multi-mail-notifier/version.json", encoding="utf-8").read())
+          print(open(f"plugins/{plugin}/version.json", encoding="utf-8").read())
           PY
+        env:
+          PLUGIN: ${{ steps.ver.outputs.plugin }}
 
       - name: Build zip
         run: |
+          PLUGIN="${{ steps.ver.outputs.plugin }}"
           VERSION="${{ steps.ver.outputs.version }}"
-          zip -r "multi-mail-notifier-v${VERSION}.zip" multi-mail-notifier -x "*/.git/*" "*/node_modules/*"
-          unzip -l "multi-mail-notifier-v${VERSION}.zip" | tail -5
-          ls -lh "multi-mail-notifier-v${VERSION}.zip"
+          cd plugins
+          zip -r "../${PLUGIN}-v${VERSION}.zip" "$PLUGIN" -x "*/.git/*" "*/node_modules/*"
+          cd ..
+          unzip -l "${PLUGIN}-v${VERSION}.zip" | tail -5
+          ls -lh "${PLUGIN}-v${VERSION}.zip"
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          PLUGIN="${{ steps.ver.outputs.plugin }}"
           VERSION="${{ steps.ver.outputs.version }}"
           TAG="${{ steps.ver.outputs.tag }}"
           gh release create "$TAG" \
-            --title "multi-mail-notifier v$VERSION" \
+            --title "$PLUGIN v$VERSION" \
             --generate-notes \
-            "multi-mail-notifier-v${VERSION}.zip"
+            "${PLUGIN}-v${VERSION}.zip"
 
       - name: Commit version.json back to main
         run: |
+          PLUGIN="${{ steps.ver.outputs.plugin }}"
           VERSION="${{ steps.ver.outputs.version }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # 先把刚生成的 version.json 存到 /tmp，再强制切回 main（工作区有改动，直接切会报错）
-          cp multi-mail-notifier/version.json /tmp/version.json
+          cp "plugins/${PLUGIN}/version.json" /tmp/version.json
           git checkout -f main
-          cp /tmp/version.json multi-mail-notifier/version.json
-          git add multi-mail-notifier/version.json
+          cp /tmp/version.json "plugins/${PLUGIN}/version.json"
+          git add "plugins/${PLUGIN}/version.json"
+          # 旧路径兼容：2026-12-14 之前装的 Multi Mail Notifier 读 multi-mail-notifier/version.json
+          if [ "$PLUGIN" = "multi-mail-notifier" ]; then
+            mkdir -p multi-mail-notifier
+            cp /tmp/version.json multi-mail-notifier/version.json
+            git add multi-mail-notifier/version.json
+          fi
           if git diff --cached --quiet; then
             echo "version.json already up to date on main, nothing to commit"
           else
-            git commit -m "chore: bump multi-mail-notifier version.json to v$VERSION"
+            git commit -m "chore: bump ${PLUGIN} version.json to v$VERSION"
             git push origin main
           fi

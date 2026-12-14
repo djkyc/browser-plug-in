@@ -53,13 +53,15 @@ function dedupeMessages(list) {
   return [...seen.values()];
 }
 
-// v1.15.45：自动检查更新——读仓库里 multi-mail-notifier/version.json。
+// v1.15.45：自动检查更新——读仓库里 plugins/multi-mail-notifier/version.json。
 // 注意：扩展不能自己给自己换代码（Chrome 不允许），所以查到新版只能弹通知 + 给下载链接，
 // 用户点链接去 GitHub 下新 zip、覆盖安装后刷新。想完全静默自动更新，只能上架 Chrome 应用商店。
 // 仓库是 browser-plug-in（一个仓库放多个插件），Release 是整个仓库共用的，所以不用 Releases API
 // （最新 Release 可能是别的插件的）；改成每个插件自己在文件夹里放一个 version.json，扩展只读自己那份。
 // 发布新版时：manifest 升版号 → 打包新 zip → 把 version.json 里的 version/url/download 改成新的 → 推到 GitHub。
-const UPDATE_JSON_URL = 'https://raw.githubusercontent.com/djkyc/browser-plug-in/main/multi-mail-notifier/version.json';
+// 2026-12-14 插件统一移到 plugins/ 下，更新路径跟着改；旧路径 multi-mail-notifier/version.json
+// 在仓库里留了一份兼容文件（发版时同步更新），v1.15.92 及以前装的扩展读旧路径照样能查到新版，别删。
+const UPDATE_JSON_URL = 'https://raw.githubusercontent.com/djkyc/browser-plug-in/main/plugins/multi-mail-notifier/version.json';
 const UPDATE_FALLBACK_URL = 'https://github.com/djkyc/browser-plug-in/releases';
 const UPDATE_CHECK_INTERVAL_MIN = 720; // 自动检查间隔：12 小时
 function compareVersions(a, b) {

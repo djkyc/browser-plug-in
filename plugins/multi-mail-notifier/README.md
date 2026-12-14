@@ -59,7 +59,7 @@ v1.15.56 加的“同时检查垃圾邮件”开关默认是关的，用户反�
 - 上架应用商店的话，一个 Chrome 应用商店的上架能覆盖 Chrome、Edge、Dia、Brave（都是 Chromium，都能从 Chrome 应用商店装扩展）；Edge 附加组件站和 Firefox 附加组件站是另外两个商店，要分开上架。
 
 ## v1.15.45：更新检查改读 version.json（仓库是 browser-plug-in）
-- 仓库是 `djkyc/browser-plug-in`（一个仓库放多个插件，扩展在 `multi-mail-notifier/` 文件夹里），Release 是整个仓库共用的，查 Releases API 会拿到别的插件的版本，所以更新检查改成读本插件文件夹里的 `version.json`（`https://raw.githubusercontent.com/djkyc/browser-plug-in/main/multi-mail-notifier/version.json`），里面写最新版号和下载链接。manifest 的 host 权限也从 `api.github.com` 换成 `raw.githubusercontent.com`。
+- 仓库是 `djkyc/browser-plug-in`（一个仓库放多个插件，扩展在 `plugins/multi-mail-notifier/` 文件夹里），Release 是整个仓库共用的，查 Releases API 会拿到别的插件的版本，所以更新检查改成读本插件文件夹里的 `version.json`（`https://raw.githubusercontent.com/djkyc/browser-plug-in/main/plugins/multi-mail-notifier/version.json`），里面写最新版号和下载链接。manifest 的 host 权限也从 `api.github.com` 换成 `raw.githubusercontent.com`。
 - 发布新版时：manifest 升版号 → 打包新 zip → 把 `version.json` 里的 `version`/`url`/`download` 改成新的 → 推到 GitHub（zip 挂到 Release 上，tag 写 `multi-mail-notifier-v1.15.45` 这种）。
 
 ## v1.15.44：自动检查更新（GitHub）

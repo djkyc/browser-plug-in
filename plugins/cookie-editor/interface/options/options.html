@@ -1,0 +1,173 @@
+<!doctype html>
+
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="options.js" type="module" defer></script>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="../theme/switch.css" />
+  <title>Cookie-Editor 汉化版设置</title>
+</head>
+
+<body>
+  <div class="container">
+    <fieldset>
+      <legend>设置</legend>
+      <div class="input-container">
+        <label for="advanced-cookie">显示 Cookie 高级选项</label>
+        <label class="switch">
+          <input type="checkbox" id="advanced-cookie" aria-describedby="advanced-cookie-hint" />
+          <span class="slider"></span>
+        </label>
+        <div class="hint" id="advanced-cookie-hint">
+          开启时，界面里显示 Cookie 的全部字段。<br />
+          关闭时，界面里只显示 Cookie 的名称和值。
+        </div>
+      </div>
+
+      <div class="input-container">
+        <label for="devtool-show">启用 DevTools 面板</label>
+        <label class="switch">
+          <input type="checkbox" id="devtool-show" aria-describedby="devtool-show-hint" />
+          <span class="slider"></span>
+        </label>
+        <div class="hint" id="devtool-show-hint">
+          开启时，Cookie-Editor 会出现在开发者工具的标签页里。关闭此选项后，需要重启开发者工具才生效。
+        </div>
+      </div>
+
+      <div class="input-container">
+        <label for="animations-enabled">启用动画</label>
+        <label class="switch">
+          <input type="checkbox" id="animations-enabled" aria-describedby="animations-enabled-hint" />
+          <span class="slider"></span>
+        </label>
+        <div class="hint" id="animations-enabled-hint">
+          开启时，界面会显示过渡等动画效果，仅影响外观。
+        </div>
+      </div>
+
+      <div class="input-container">
+        <label for="export-format">导出格式</label>
+        <select id="export-format" aria-describedby="export-format-hint">
+          <option value="json">JSON</option>
+          <option value="headerstring">Header String</option>
+          <option value="netscape">Netscape</option>
+          <option value="ask">每次询问</option>
+        </select>
+        <div class="hint" id="export-format-hint">
+          决定导出按钮的行为。选「每次询问」时，点导出会先弹出格式选择菜单。
+        </div>
+      </div>
+
+      <div class="input-container">
+        <label for="extra-info">显示额外信息</label>
+        <select id="extra-info" aria-describedby="v-hint">
+          <option value="nothing">不显示</option>
+          <option value="value">值</option>
+          <option value="domain">域名</option>
+          <option value="path">路径</option>
+          <option value="expiration">过期时间</option>
+          <option value="samesite">SameSite</option>
+          <option value="hostonly">仅主机 Host Only</option>
+          <option value="session">会话 Session</option>
+          <option value="secure">安全 Secure</option>
+          <option value="httponly">HttpOnly</option>
+        </select>
+        <div class="hint" id="extra-info-hint">
+          选一个额外字段显示在 Cookie 名称旁边，方便快速认出你要找的 Cookie。
+        </div>
+      </div>
+
+      <div class="input-container">
+        <label for="theme">主题</label>
+        <select id="theme" aria-describedby="theme-hint">
+          <option value="auto">自动</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
+        <div class="hint" id="theme-hint">
+          选「自动」时，Cookie-Editor 会自动跟随浏览器的主题。
+        </div>
+      </div>
+
+      <div class="input-container">
+        <label for="button-bar-top">按钮栏放在顶部</label>
+        <label class="switch">
+          <input type="checkbox" id="button-bar-top" aria-describedby="button-bar-top-hint" />
+          <span class="slider"></span>
+        </label>
+        <div class="hint" id="button-bar-top-hint">
+          开启时，主按钮栏放在界面顶部，而不是底部。
+        </div>
+      </div>
+      
+    </fieldset>
+
+    <fieldset>
+      <legend>全部 Cookie</legend>
+      <div class="notice danger">
+        <svg class="icon">
+          <use href="../sprites/solid.svg#exclamation-triangle"></use>
+        </svg>
+        <strong>小心！</strong>本节的操作会作用于所有站点。
+         <br />
+        不要把从这里导出的 Cookie 发给任何你不完全信任的人。把 Cookie 给了别人，等于把你当前登录的全部账号都交给了对方。
+      </div>
+      <div class="input-container">
+        导出全部 Cookie
+        <div class="button-group">
+          <button id="export-all-json">导出为 JSON</button>
+          <button id="export-all-netscape">导出为 Netscape</button>
+        </div>
+        <div class="hint">
+          全浏览器导出不支持 Header String，因为它不包含 Cookie 来自哪个站点的信息。
+        </div>
+      </div>
+      <div class="input-container">
+        删除全部 Cookie
+        <button class="danger" id="delete-all">全部删除</button>
+        <div class="hint danger">
+          这会删除本浏览器所有站点的全部 Cookie，操作不可撤销，请务必小心。
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>汉化版更新</legend>
+      <div class="input-container">
+        当前版本：<span id="current-version"></span>
+        <div class="button-group">
+          <button id="check-update">检查更新</button>
+        </div>
+        <div class="hint" id="update-result">
+          汉化版会定期自动检查新版，发现新版时弹通知。也可以点上面的按钮手动检查。
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>关于 Cookie-Editor</legend>
+      <p>
+        Cookie-Editor 由 Christophe Gagnier 开发，完全开源。本汉化版由 djkyc 基于上游 v1.13.0 汉化整理，去除了广告，并增加了在线更新检查。
+      </p>
+      <p>
+        查看上游<a href="https://github.com/Moustachauve/cookie-editor" target="_blank">源代码</a>，阅读<a href="https://cookie-editor.com/privacy.html" target="_blank">隐私政策</a>。<br />
+        汉化版源码在 <a href="https://github.com/djkyc/browser-plug-in/tree/main/cookie-editor" target="_blank">djkyc/browser-plug-in</a>，按
+        <a href="https://github.com/Moustachauve/cookie-editor/blob/master/LICENSE" target="_blank">GPL-3.0 许可证</a>发布。
+      </p>
+      <p class="github-sponsor hidden">
+        <em>喜欢 Cookie-Editor 吗？</em><br />
+        如果愿意在 GitHub 上赞助原作者支持他的工作，他会非常感激。
+        <a href="https://github.com/sponsors/Moustachauve/" target="_blank">了解更多</a>.
+      </p>
+      <p class="disclaimer">
+        本项目不是 Google 的官方项目，Google 不提供支持，也不对它的质量、适销性或特定用途适用性作任何保证。
+      </p>
+    </fieldset>
+  </div>
+</body>
+
+</html>
