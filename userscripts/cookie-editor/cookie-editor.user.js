@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cookie-Editor 汉化版 TXT 助手
 // @namespace    https://github.com/djkyc/browser-plug-in
-// @version      1.13.0.2
+// @version      1.13.0.3
 // @description  在当前站点查看、新增、编辑、删除、导入导出 Cookie，并按“账号 + 时间”保存为 TXT。
 // @author       djkyc
 // @match        *://*/*
@@ -25,6 +25,7 @@
   let currentCookies = [];
   let statusTimer;
   let ui;
+  let accountPrefixEdited = false;
 
   function gmCookie(method, details) {
     return new Promise((resolve, reject) => {
@@ -65,10 +66,12 @@
     const normalized = normalizeKey(key);
     if (!normalized) return 0;
     if (normalized.includes('email')) return 100;
+    if (normalized === 'preferredusername' || normalized === 'preferredlogin') return 98;
     if (normalized.includes('username') || normalized.includes('loginname')) return 95;
+    if (normalized.includes('userinfo') || normalized.includes('userprofile')) return 94;
     if (normalized.includes('nickname')) return 90;
-    if (normalized.endsWith('user')) return 86;
     if (normalized.includes('accountname')) return 88;
+    if (normalized.endsWith('user')) return 86;
     if (normalized === 'account' || normalized === 'user') return 85;
     if (normalized === 'login') return 75;
     if (normalized === 'name' || normalized === 'nick') return 60;
@@ -116,8 +119,8 @@
     return '';
   }
 
-  function objectAccount(value) {
-    if (!value || typeof value !== 'object') return '';
+  function objectAccount(value, depth = 0) {
+    if (!value || typeof value !== 'object' || depth > 3) return '';
     const candidates = [];
     for (const [key, nestedValue] of Object.entries(value)) {
       const score = scoreAccountKey(key);
@@ -130,7 +133,23 @@
         if (account) return account;
       }
     }
+    for (const nestedValue of Object.values(value)) {
+      if (nestedValue && typeof nestedValue === 'object') {
+        const account = objectAccount(nestedValue, depth + 1);
+        if (account) return account;
+      }
+    }
     return '';
+  }
+
+  function base64Json(value) {
+    try {
+      const payload = value.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = payload.padEnd(Math.ceil(payload.length / 4) * 4, '=');
+      return JSON.parse(atob(padded));
+    } catch {
+      return null;
+    }
   }
 
   function accountFromValue(value) {
@@ -154,13 +173,11 @@
 
     const parts = decoded.split('.');
     if (parts.length === 3) {
-      try {
-        const payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-        const padded = payload.padEnd(Math.ceil(payload.length / 4) * 4, '=');
-        return objectAccount(JSON.parse(atob(padded)));
-      } catch {
-        // Not a JWT or not JSON after decoding.
-      }
+      const account = objectAccount(base64Json(parts[1]));
+      if (account) return account;
+    } else if (decoded.length >= 8 && /^[A-Za-z0-9+/_-]+={0,2}$/.test(decoded)) {
+      const account = objectAccount(base64Json(decoded));
+      if (account) return account;
     }
     return '';
   }
@@ -190,6 +207,21 @@
       const account = accountFromValue(candidate.cookie.value);
       if (account) return sanitizeFilePart(account);
     }
+    // Some sites store user details under opaque cookie names (for example userinfo_data).
+    for (const cookie of cookies) {
+      const decoded = decodeValue(cookie.value);
+      let account = '';
+      if (decoded.startsWith('{') || decoded.startsWith('[')) {
+        try {
+          account = objectAccount(JSON.parse(decoded));
+        } catch {
+          // Ignore values that are not JSON.
+        }
+      } else if (decoded.split('.').length === 3) {
+        account = objectAccount(base64Json(decoded.split('.')[1]));
+      }
+      if (account) return sanitizeFilePart(account);
+    }
     return domainPrefix(url);
   }
 
@@ -197,8 +229,8 @@
     return String(value).padStart(2, '0');
   }
 
-  function buildTxtFilename(cookies, url, date = new Date()) {
-    const account = getAccountPrefix(cookies, url);
+  function buildTxtFilename(cookies, url, date = new Date(), accountOverride = '') {
+    const account = sanitizeFilePart(accountOverride || getAccountPrefix(cookies, url));
     const timestamp = [
       date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate()),
     ].join('') + '-' + [
@@ -296,6 +328,9 @@
     setStatus('正在读取 Cookie...');
     try {
       currentCookies = await gmCookie('list', { url: location.href });
+      if (!accountPrefixEdited) {
+        ui.getElementById('ce-account-prefix').value = getAccountPrefix(currentCookies, location.href);
+      }
       renderCookies();
       setStatus(`已读取 ${currentCookies.length} 条 Cookie`);
     } catch (error) {
@@ -451,7 +486,8 @@
       setStatus('当前站点没有可保存的 Cookie。', true);
       return;
     }
-    const filename = buildTxtFilename(currentCookies, location.href);
+    const account = ui.getElementById('ce-account-prefix').value.trim();
+    const filename = buildTxtFilename(currentCookies, location.href, new Date(), account);
     downloadTextFile(filename, createCookiesTxt(currentCookies));
     setStatus(`Cookie 已保存为 ${filename}`);
   }
@@ -549,6 +585,8 @@
         button.primary:hover { background: #1d4ed8; }
         button.danger { color: #dc2626; }
         .search { flex: 1; min-width: 160px; border: 1px solid #d1d5db; border-radius: 7px; padding: 7px 10px; font: inherit; }
+        .account-field { display: flex; align-items: center; gap: 7px; color: #6b7280; white-space: nowrap; }
+        .account-field input { width: 180px; border: 1px solid #d1d5db; border-radius: 7px; padding: 7px 10px; }
         .import-area { padding: 12px 16px; border-bottom: 1px solid #e5e7eb; background: #f9fafb; }
         .import-area textarea { width: 100%; min-height: 110px; resize: vertical; border: 1px solid #d1d5db; border-radius: 7px; padding: 8px; font: 12px/1.5 Consolas, monospace; }
         .import-actions { display: flex; gap: 8px; margin-top: 8px; }
@@ -589,6 +627,9 @@
         <div class="toolbar">
           <button id="ce-refresh" type="button">刷新</button>
           <button id="ce-add" type="button">新增</button>
+          <label class="account-field">账号前缀
+            <input id="ce-account-prefix" type="text" maxlength="64" placeholder="自动识别，可手动修改" />
+          </label>
           <button class="primary" id="ce-save-txt" type="button">保存 TXT</button>
           <button id="ce-copy" type="button">复制</button>
           <button id="ce-export-json" type="button">导出 JSON</button>
@@ -612,6 +653,10 @@
     shadow.querySelector('#ce-close').addEventListener('click', closePanel);
     shadow.querySelector('#ce-refresh').addEventListener('click', refreshCookies);
     shadow.querySelector('#ce-add').addEventListener('click', addCookieRow);
+    shadow.querySelector('#ce-account-prefix').addEventListener('input', event => {
+      accountPrefixEdited = true;
+      event.target.value = event.target.value.replace(/[<>:"/\\|?*]/g, '_');
+    });
     shadow.querySelector('#ce-save-txt').addEventListener('click', saveCookiesToTxt);
     shadow.querySelector('#ce-copy').addEventListener('click', () => {
       copyText(createCookiesTxt(currentCookies), 'Cookie 已复制到剪贴板');
