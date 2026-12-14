@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   release:
-    if: github.event_name == "workflow_dispatch" || contains(github.event.head_commit.message, "[release cookie-editor]")
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release cookie-editor]')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
