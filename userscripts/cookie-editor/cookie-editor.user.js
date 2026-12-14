@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cookie-Editor 汉化版 TXT 助手
 // @namespace    https://github.com/djkyc/browser-plug-in
-// @version      1.13.0.3
+// @version      1.13.0.4
 // @description  在当前站点查看、新增、编辑、删除、导入导出 Cookie，并按“账号 + 时间”保存为 TXT。
 // @author       djkyc
 // @match        *://*/*
@@ -198,15 +198,37 @@
     }
   }
 
-  function getAccountPrefix(cookies, url) {
+  function getAccountIdentity(cookies, url) {
+    let hostname = '';
+    try {
+      hostname = new URL(url).hostname.toLowerCase();
+    } catch {
+      // Ignore invalid URLs.
+    }
+
+    // The current page is more authoritative than an old or unrelated cookie.
+    if (hostname === 'github.com' && typeof document !== 'undefined') {
+      const pageUser = document.querySelector('meta[name="user-login"]')?.getAttribute('content');
+      const account = scalarAccount(pageUser);
+      if (account) return { account, source: '当前 GitHub 页面' };
+    }
+
     const candidates = cookies
       .map(cookie => ({ cookie, score: scoreAccountKey(cookie.name) }))
       .filter(candidate => candidate.score > 0)
       .sort((a, b) => b.score - a.score);
     for (const candidate of candidates) {
       const account = accountFromValue(candidate.cookie.value);
-      if (account) return sanitizeFilePart(account);
+      if (account) return { account, source: `Cookie ${candidate.cookie.name}` };
     }
+
+    if (hostname === 'github.com') {
+      const githubUser = cookies.find(cookie => cookie.name === 'dotcom_user');
+      const account = githubUser ? scalarAccount(githubUser.value) : '';
+      if (account) return { account, source: 'GitHub 登录 Cookie' };
+      return { account: domainPrefix(url), source: '域名回退' };
+    }
+
     // Some sites store user details under opaque cookie names (for example userinfo_data).
     for (const cookie of cookies) {
       const decoded = decodeValue(cookie.value);
@@ -220,9 +242,13 @@
       } else if (decoded.split('.').length === 3) {
         account = objectAccount(base64Json(decoded.split('.')[1]));
       }
-      if (account) return sanitizeFilePart(account);
+      if (account) return { account, source: `Cookie ${cookie.name} 中的用户信息` };
     }
-    return domainPrefix(url);
+    return { account: domainPrefix(url), source: '域名回退' };
+  }
+
+  function getAccountPrefix(cookies, url) {
+    return getAccountIdentity(cookies, url).account;
   }
 
   function pad(value) {
@@ -329,10 +355,14 @@
     try {
       currentCookies = await gmCookie('list', { url: location.href });
       if (!accountPrefixEdited) {
-        ui.getElementById('ce-account-prefix').value = getAccountPrefix(currentCookies, location.href);
+        const identity = getAccountIdentity(currentCookies, location.href);
+        const input = ui.getElementById('ce-account-prefix');
+        input.value = identity.account;
+        input.title = `识别来源：${identity.source}`;
       }
       renderCookies();
-      setStatus(`已读取 ${currentCookies.length} 条 Cookie`);
+      const source = ui.getElementById('ce-account-prefix').title;
+      setStatus(`已读取 ${currentCookies.length} 条 Cookie${source ? `；${source}` : ''}`);
     } catch (error) {
       setStatus(error.message || String(error), true);
     }
