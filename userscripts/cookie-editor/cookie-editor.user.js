@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name         Cookie-Editor 汉化版 TXT 助手
 // @namespace    https://github.com/djkyc/browser-plug-in
-// @version      1.13.0.4
+// @version      1.13.0.7
 // @description  在当前站点查看、新增、编辑、删除、导入导出 Cookie，并按“账号 + 时间”保存为 TXT。
 // @author       djkyc
 // @match        *://*/*
-// @updateURL    https://ghfast.top/https://raw.githubusercontent.com/djkyc/browser-plug-in/main/userscripts/cookie-editor/cookie-editor.user.js
-// @downloadURL  https://ghfast.top/https://raw.githubusercontent.com/djkyc/browser-plug-in/main/userscripts/cookie-editor/cookie-editor.user.js
+// @updateURL    https://gh-proxy.org/https://raw.githubusercontent.com/djkyc/browser-plug-in/main/userscripts/cookie-editor/cookie-editor.user.js
+// @downloadURL  https://gh-proxy.org/https://raw.githubusercontent.com/djkyc/browser-plug-in/main/userscripts/cookie-editor/cookie-editor.user.js
 // @noframes
 // @run-at       document-end
 // @grant        GM_cookie
