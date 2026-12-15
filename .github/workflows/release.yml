@@ -115,10 +115,27 @@ jobs:
           PLUGIN="${{ steps.ver.outputs.plugin }}"
           VERSION="${{ steps.ver.outputs.version }}"
           TAG="${{ steps.ver.outputs.tag }}"
-          gh release create "$TAG" \
-            --title "$PLUGIN v$VERSION" \
-            --generate-notes \
-            "${PLUGIN}-v${VERSION}.zip"
+          if [ "$PLUGIN" = "cookie-editor" ]; then
+            # 扩展版和油猴版同版号一起发布，简介里说明
+            cp userscripts/cookie-editor/cookie-editor.user.js "cookie-editor-tampermonkey-v${VERSION}.user.js"
+            cat > /tmp/release-notes.md <<NOTES
+          Cookie-Editor 汉化版 v$VERSION，扩展版和油猴版同版号一起更新。
+
+          - 扩展版：下载 cookie-editor-v$VERSION.zip，解压后在扩展页加载已解压的扩展程序；更新时覆盖文件夹再刷新。弹窗菜单可检查更新，下载走加速地址。
+          - 油猴版：下载 cookie-editor-tampermonkey-v$VERSION.user.js 用 Tampermonkey 安装，之后在线自动更新；面板显示版号，可点检查更新。
+          - 两版都支持保存为 .txt，文件名自动是账号名_时间.txt。
+          - 只保留最新版，旧版自动删除。
+          NOTES
+            gh release create "$TAG" \
+              --title "$PLUGIN v$VERSION" \
+              --notes-file /tmp/release-notes.md \
+              "${PLUGIN}-v${VERSION}.zip" "cookie-editor-tampermonkey-v${VERSION}.user.js"
+          else
+            gh release create "$TAG" \
+              --title "$PLUGIN v$VERSION" \
+              --generate-notes \
+              "${PLUGIN}-v${VERSION}.zip"
+          fi
 
       - name: Commit version.json back to main
         run: |
