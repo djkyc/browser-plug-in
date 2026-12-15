@@ -11,11 +11,6 @@ import { ExportFormats } from '../lib/options/exportFormats.js';
 import { OptionsHandler } from '../lib/optionsHandler.js';
 import { PermissionHandler } from '../lib/permissionHandler.js';
 import { ThemeHandler } from '../lib/themeHandler.js';
-import {
-  buildTxtFilename,
-  createCookiesTxt,
-  downloadTextFile,
-} from '../lib/txtExport.js';
 import { CookieHandlerPopup } from './cookieHandlerPopup.js';
 
 (function () {
@@ -356,10 +351,6 @@ import { CookieHandlerPopup } from './cookieHandlerPopup.js';
       }
       handleExportButtonClick();
     });
-
-    document
-      .getElementById('save-cookies-txt')
-      ?.addEventListener('click', saveCookiesToTxt);
 
     document.getElementById('import-cookies').addEventListener('click', () => {
       if (disableButtons) {
@@ -919,6 +910,9 @@ import { CookieHandlerPopup } from './cookieHandlerPopup.js';
       .addEventListener('click', event => {
         exportToNetscape();
       });
+    document.getElementById('export-txt').addEventListener('click', event => {
+      exportToTxtFile();
+    });
   }
 
   /**
@@ -936,30 +930,6 @@ import { CookieHandlerPopup } from './cookieHandlerPopup.js';
     // This should not happen anyway ;)
     // eslint-disable-next-line no-func-assign
     createHtmlFormCookie = createHtmlForCookie;
-  }
-
-  /**
-   * Saves all cookies for the current tab to a timestamped text file.
-   */
-  function saveCookiesToTxt() {
-    if (disableButtons) {
-      return;
-    }
-
-    const cookies = Object.values(loadedCookies).map(item => item.cookie);
-    if (cookies.length === 0) {
-      sendNotification('当前页面没有可保存的 Cookie');
-      return;
-    }
-
-    try {
-      const filename = buildTxtFilename(cookies, getCurrentTabUrl());
-      downloadTextFile(filename, createCookiesTxt(cookies));
-      sendNotification(`Cookie 已保存为 ${filename}`);
-    } catch (error) {
-      console.error(error);
-      sendNotification(error.message || String(error));
-    }
   }
 
   /**
@@ -1023,6 +993,90 @@ import { CookieHandlerPopup } from './cookieHandlerPopup.js';
     setTimeout(() => {
       buttonIcon.setAttribute('href', '../sprites/solid.svg#file-export');
     }, 1500);
+  }
+
+  function sanitizeFilenamePart(value) {
+    return String(value || '')
+      .trim()
+      .replace(/[\\/:*?"<>|\s]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 80);
+  }
+
+  function findAccountName(value, depth = 0) {
+    if (!value || depth > 4) {
+      return '';
+    }
+    if (typeof value === 'string') {
+      return '';
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const found = findAccountName(item, depth + 1);
+        if (found) return found;
+      }
+      return '';
+    }
+    if (typeof value === 'object') {
+      for (const key of ['email', 'username', 'user_name', 'name', 'account']) {
+        if (typeof value[key] === 'string' && value[key].trim()) {
+          return value[key].trim();
+        }
+      }
+      for (const item of Object.values(value)) {
+        const found = findAccountName(item, depth + 1);
+        if (found) return found;
+      }
+    }
+    return '';
+  }
+
+  async function detectAccountName() {
+    const tabUrl = getCurrentTabUrl() || '';
+    let hostname = '';
+    try {
+      hostname = new URL(tabUrl).hostname;
+    } catch (e) {
+      hostname = '';
+    }
+    if (hostname.endsWith('digitalplat.org')) {
+      try {
+        const response = await fetch(
+          'https://dashboard.digitalplat.org/_panel_api/api/auth/me',
+          { credentials: 'include' }
+        );
+        if (response.ok) {
+          const account = findAccountName(await response.json());
+          if (account) return account;
+        }
+      } catch (e) {
+        // Fall back to the hostname below.
+      }
+    }
+    return hostname || 'cookies';
+  }
+
+  async function exportToTxtFile() {
+    hideExportMenu();
+    const account = sanitizeFilenamePart(await detectAccountName()) || 'cookies';
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const timestamp =
+      `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
+      `-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    const filename = `${account}_${timestamp}.txt`;
+    const blob = new Blob([HeaderstringFormat.format(loadedCookies)], {
+      type: 'text/plain;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    sendNotification(`Cookie 已保存为 ${filename}`);
   }
 
   /**
