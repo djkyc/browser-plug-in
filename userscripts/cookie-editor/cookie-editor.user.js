@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cookie-Editor 汉化版 TXT 助手
 // @namespace    https://github.com/djkyc/browser-plug-in
-// @version      1.13.0.7
+// @version      1.13.0.8
 // @description  在当前站点查看、新增、编辑、删除、导入导出 Cookie，并按“账号 + 时间”保存为 TXT。
 // @author       djkyc
 // @match        *://*/*
@@ -651,6 +651,7 @@
       <section class="panel" id="ce-panel" hidden>
         <div class="head">
           <h1>Cookie-Editor</h1>
+          <span class="version" id="ce-version"></span>
           <span class="domain"></span>
           <button class="icon-button" id="ce-close" type="button" aria-label="关闭">×</button>
         </div>
@@ -664,6 +665,7 @@
           <button id="ce-copy" type="button">复制</button>
           <button id="ce-export-json" type="button">导出 JSON</button>
           <button id="ce-import" type="button">导入</button>
+          <button id="ce-check-update" type="button">检查更新</button>
           <input class="search" id="ce-search" type="search" placeholder="搜索名称、值或域名" />
         </div>
         <div class="import-area" id="ce-import-area" hidden>
@@ -679,6 +681,10 @@
       </section>
     `;
     shadow.querySelector('.domain').textContent = location.hostname;
+    const scriptVersion =
+      (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) ||
+      '1.13.0.8';
+    shadow.querySelector('#ce-version').textContent = 'v' + scriptVersion;
     shadow.querySelector('#ce-launcher').addEventListener('click', openPanel);
     shadow.querySelector('#ce-close').addEventListener('click', closePanel);
     shadow.querySelector('#ce-refresh').addEventListener('click', refreshCookies);
@@ -704,6 +710,37 @@
       shadow.querySelector('#ce-import-area').hidden = true;
     });
     shadow.querySelector('#ce-do-import').addEventListener('click', importCookies);
+
+    shadow.querySelector('#ce-check-update').addEventListener('click', async event => {
+      const button = event.currentTarget;
+      button.textContent = '检查中…';
+      try {
+        const url =
+          'https://raw.githubusercontent.com/djkyc/browser-plug-in/main/userscripts/cookie-editor/cookie-editor.user.js?t=' +
+          Date.now();
+        const text = await (await fetch(url, { cache: 'no-store' })).text();
+        const latest = (text.match(/@version\s+([0-9.]+)/) || [])[1] || '';
+        const compare = (a, b) => {
+          const pa = a.split('.').map(Number);
+          const pb = b.split('.').map(Number);
+          for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+            if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+          }
+          return 0;
+        };
+        if (latest && compare(latest, scriptVersion) > 0) {
+          button.textContent = `有新版 v${latest}，点此更新`;
+          button.onclick = () => window.open(url.split('?')[0]);
+          setStatus(`有新版 v${latest}，点检查更新按钮安装`);
+        } else {
+          button.textContent = '已是最新版';
+          setStatus(`已是最新版 v${scriptVersion}`);
+        }
+      } catch (error) {
+        button.textContent = '检查更新';
+        setStatus('检查更新失败，请稍后再试', true);
+      }
+    });
     shadow.querySelector('#ce-search').addEventListener('input', renderCookies);
     shadow.querySelector('#ce-list').addEventListener('click', event => {
       const button = event.target.closest('button[data-action]');
