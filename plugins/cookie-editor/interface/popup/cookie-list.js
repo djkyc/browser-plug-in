@@ -1083,7 +1083,42 @@ import { CookieHandlerPopup } from './cookieHandlerPopup.js';
         // Fall back to the hostname below.
       }
     }
+    const pageAccount = await detectAccountFromPage();
+    if (pageAccount) return pageAccount;
     return hostname || 'cookies';
+  }
+
+  async function detectAccountFromPage() {
+    try {
+      const api = browserDetector.getApi();
+      if (!api.scripting || !cookieHandler.currentTab) return '';
+      const results = await api.scripting.executeScript({
+        target: { tabId: cookieHandler.currentTab.id },
+        func: () => {
+          const meta = name =>
+            document.querySelector(`meta[name="${name}"]`)?.content || '';
+          const candidates = [
+            meta('user-login'),
+            meta('octolytics-actor-login'),
+            document.querySelector('[data-login]')?.dataset?.login || '',
+            document.querySelector('img.avatar[alt^="@"]')?.alt?.slice(1) || '',
+            document.querySelector('a[href^="mailto:"]')?.href?.slice(7) || '',
+          ];
+          for (const candidate of candidates) {
+            if (candidate && candidate.trim()) return candidate.trim();
+          }
+          const headerText =
+            document.querySelector('header')?.innerText?.slice(0, 4000) || '';
+          const email = headerText.match(
+            /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
+          );
+          return email ? email[0] : '';
+        },
+      });
+      return results?.[0]?.result || '';
+    } catch (e) {
+      return '';
+    }
   }
 
   async function exportToTxtFile() {
