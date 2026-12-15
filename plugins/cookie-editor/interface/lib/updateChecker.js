@@ -27,11 +27,13 @@ function compareVersion(a, b) {
  */
 export async function checkForUpdate() {
   const current = chrome.runtime.getManifest().version;
+  let best = null;
   let lastError;
 
-  for (const url of [ACCELERATED_UPDATE_JSON_URL, DIRECT_UPDATE_JSON_URL]) {
+  // 加速和直连都查，取版号最高的，避免加速缓存旧版号误报已是最新
+  for (const baseUrl of [ACCELERATED_UPDATE_JSON_URL, DIRECT_UPDATE_JSON_URL]) {
     try {
-      const res = await fetch(url, {
+      const res = await fetch(baseUrl + '?t=' + Date.now(), {
         headers: { Accept: 'application/json' },
         cache: 'no-store',
       });
@@ -39,21 +41,25 @@ export async function checkForUpdate() {
         throw new Error('version.json 返回 ' + res.status);
       }
       const data = await res.json();
-      return {
-        current,
-        latest: data.version,
-        url: data.url,
-        // 下载走 ghfast 加速（实测可用），直连作备用
-        download: data.download
-          ? 'https://ghfast.top/' + data.download
-          : data.download,
-        downloadDirect: data.download,
-        hasUpdate: compareVersion(data.version, current) > 0,
-      };
+      if (!best || compareVersion(data.version, best.version) > 0) {
+        best = data;
+      }
     } catch (error) {
       lastError = error;
     }
   }
 
-  throw lastError;
+  if (!best) {
+    throw lastError;
+  }
+  return {
+    current,
+    latest: best.version,
+    url: best.url,
+    download: best.download
+      ? 'https://ghfast.top/' + best.download
+      : best.download,
+    downloadDirect: best.download,
+    hasUpdate: compareVersion(best.version, current) > 0,
+  };
 }
