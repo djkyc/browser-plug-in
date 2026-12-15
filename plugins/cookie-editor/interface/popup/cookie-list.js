@@ -11,6 +11,7 @@ import { ExportFormats } from '../lib/options/exportFormats.js';
 import { OptionsHandler } from '../lib/optionsHandler.js';
 import { PermissionHandler } from '../lib/permissionHandler.js';
 import { ThemeHandler } from '../lib/themeHandler.js';
+import { checkForUpdate } from '../lib/updateChecker.js';
 import { CookieHandlerPopup } from './cookieHandlerPopup.js';
 
 (function () {
@@ -532,6 +533,28 @@ import { CookieHandlerPopup } from './cookieHandlerPopup.js';
         }
       });
 
+
+    document
+      .querySelector('#menu-check-update')
+      .addEventListener('click', async function (e) {
+        const button = e.currentTarget;
+        button.textContent = '检查中…';
+        try {
+          const result = await checkForUpdate();
+          if (result.hasUpdate) {
+            button.textContent = `有新版 v${result.latest}，点此下载`;
+            button.onclick = () => window.open(result.download || result.url);
+            sendNotification(`有新版 v${result.latest}，点菜单里的下载`);
+          } else {
+            button.textContent = '已是最新版';
+            sendNotification(`已是最新版 v${result.current}`);
+          }
+        } catch (error) {
+          button.textContent = '检查更新';
+          sendNotification('检查更新失败，请稍后再试');
+        }
+      });
+
     notificationElement.addEventListener('animationend', e => {
       if (
         e.target !== notificationElement ||
@@ -796,7 +819,14 @@ import { CookieHandlerPopup } from './cookieHandlerPopup.js';
    */
   function showVersion() {
     const version = browserDetector.getApi().runtime.getManifest().version;
-    document.getElementById('version').textContent = 'v' + version;
+    const versionElement = document.getElementById('version');
+    versionElement.textContent = 'v' + version;
+    versionElement.title = '点击打开在线更新下载页';
+    versionElement.style.cursor = 'pointer';
+    versionElement.onclick = () =>
+      window.open(
+        'https://github.com/djkyc/browser-plug-in/releases?q=cookie-editor'
+      );
   }
 
   /**

@@ -43,7 +43,11 @@ export async function checkForUpdate() {
         current,
         latest: data.version,
         url: data.url,
-        download: data.download,
+        // 下载走 ghfast 加速（实测可用），直连作备用
+        download: data.download
+          ? 'https://ghfast.top/' + data.download
+          : data.download,
+        downloadDirect: data.download,
         hasUpdate: compareVersion(data.version, current) > 0,
       };
     } catch (error) {
