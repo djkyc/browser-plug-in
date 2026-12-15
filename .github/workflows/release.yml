@@ -143,3 +143,21 @@ jobs:
             git commit -m "chore: bump ${PLUGIN} version.json to v$VERSION"
             git push origin main
           fi
+
+      - name: Prune old releases (keep latest only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PLUGIN="${{ steps.ver.outputs.plugin }}"
+          TAG="${{ steps.ver.outputs.tag }}"
+          # 只留最新版：删同插件旧 Release 和 tag
+          gh release list --limit 100 --json tagName -q '.[].tagName' | while read -r old; do
+            case "$old" in
+              "$PLUGIN"-v*)
+                if [ "$old" != "$TAG" ]; then
+                  echo "deleting old release $old"
+                  gh release delete "$old" --yes --cleanup-tag || true
+                fi
+                ;;
+            esac
+          done
