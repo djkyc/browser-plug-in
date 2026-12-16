@@ -1,14 +1,22 @@
 @echo off
 rem Multi Mail Notifier one-click updater installer (run once)
-rem This file lives in the updater subfolder; extension folder = parent folder
-rem NOTE: keep this file plain ASCII + CRLF. Chinese text in a .bat breaks cmd parsing on this PC.
+rem Compiles updater.cs with the built-in .NET Framework csc.exe (tiny exe,
+rem no big binary in the extension package) and registers the native host.
+rem NOTE: keep this file plain ASCII + CRLF. Chinese text breaks cmd parsing.
 set "EXTDIR=%~dp0.."
 for %%I in ("%EXTDIR%") do set "EXTDIR=%%~fI"
 set "APPDIR=%LOCALAPPDATA%\MMNUpdater"
 if not exist "%APPDIR%" mkdir "%APPDIR%"
-copy /y "%~dp0mmn-updater.exe" "%APPDIR%\mmn-updater.exe" >nul
+set "CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if not exist "%CSC%" set "CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+if not exist "%CSC%" (
+  echo csc.exe not found. .NET Framework 4 is required.
+  pause
+  exit /b 1
+)
+"%CSC%" /nologo /optimize /out:"%APPDIR%\mmn-updater.exe" /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "%~dp0updater.cs"
 if errorlevel 1 (
-  echo Failed to copy mmn-updater.exe. Keep it next to this file.
+  echo Failed to compile updater.cs. Keep it next to this file.
   pause
   exit /b 1
 )
