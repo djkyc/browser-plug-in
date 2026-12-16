@@ -77,7 +77,8 @@
     "tabs",
     "webRequest",
     "identity",
-    "identity.email"
+    "identity.email",
+    "nativeMessaging"
   ],
   "oauth2": {
     "client_id": "940110558797-2jrp985nahho6cce4j4sj6lv9pasi0ja.apps.googleusercontent.com",
@@ -86,5 +87,5 @@
       "https://www.googleapis.com/auth/gmail.send"
     ]
   },
-  "version": "1.15.94"
+  "version": "1.15.95"
 }

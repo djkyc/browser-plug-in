@@ -624,6 +624,55 @@ async function refreshUpdateStatus() {
     }
   } catch {}
 }
+// v1.15.95：一键更新——通过 Native Messaging 助手下载 zip 覆盖扩展文件夹，然后重载扩展。
+// 助手没装时按钮不显示，提示运行 updater/install.bat（只需装一次）。
+const MMN_UPDATER_HOST = 'com.djkyc.mmn_updater';
+function nativeMsg(msg) {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendNativeMessage(MMN_UPDATER_HOST, msg, (resp) => {
+        if (chrome.runtime.lastError) resolve({ ok: false, error: chrome.runtime.lastError.message });
+        else resolve(resp || { ok: false, error: '助手没回话' });
+      });
+    } catch (e) { resolve({ ok: false, error: String(e && e.message || e) }); }
+  });
+}
+async function refreshOneClickBtn() {
+  const btn = document.getElementById('oneClickUpdateBtn');
+  const tip = document.getElementById('oneClickTip');
+  const { updateInfo } = await chrome.storage.local.get(['updateInfo']);
+  const ping = await nativeMsg({ action: 'ping' });
+  if (!ping.ok) {
+    btn.style.display = 'none';
+    tip.textContent = '想一键自动更新：打开扩展文件夹里的 updater 文件夹，运行一次 install.bat 装助手（只需一次）。';
+    return;
+  }
+  if (updateInfo && updateInfo.hasUpdate) {
+    btn.style.display = '';
+    btn.textContent = `一键更新到 v${updateInfo.latestVersion}（自动下载覆盖并重载）`;
+    tip.textContent = '';
+  } else {
+    btn.style.display = 'none';
+    tip.textContent = '一键更新助手已就绪，有新版时这里会出现按钮。';
+  }
+}
+document.getElementById('oneClickUpdateBtn').onclick = async () => {
+  const btn = document.getElementById('oneClickUpdateBtn');
+  const tip = document.getElementById('oneClickTip');
+  const { updateInfo } = await chrome.storage.local.get(['updateInfo']);
+  if (!updateInfo || !updateInfo.downloadUrl) { tip.textContent = '先点“立即检查更新”。'; return; }
+  btn.disabled = true; tip.textContent = '正在下载并覆盖…';
+  const r = await nativeMsg({ action: 'update', url: updateInfo.downloadUrl, version: updateInfo.latestVersion });
+  if (r.ok) {
+    tip.textContent = `已更新到 v${r.version}，正在重载扩展…`;
+    setTimeout(() => chrome.runtime.reload(), 800);
+  } else {
+    btn.disabled = false;
+    tip.textContent = '一键更新失败：' + (r.error || '未知错误') + '。可以点上面的链接手动下载覆盖。';
+  }
+};
+refreshOneClickBtn();
+
 document.getElementById('updateCheckNowBtn').onclick = async () => {
   const btn = document.getElementById('updateCheckNowBtn');
   const tip = document.getElementById('updateChecked');
@@ -635,6 +684,7 @@ document.getElementById('updateCheckNowBtn').onclick = async () => {
     } else {
       tip.textContent = '检查失败：' + (r && r.error || '后台没回话');
     }
+    refreshOneClickBtn();
   } catch (e) {
     tip.textContent = '检查失败：' + String(e && e.message || e);
   }
