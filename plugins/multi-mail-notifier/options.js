@@ -67,7 +67,7 @@ async function load() {
           await chrome.storage.local.set({ accounts: next });
         };
         td.append(input);
-      } else if (acc.provider && c === acc.provider) { td.append(providerIconImg(acc.provider, 18), document.createTextNode(c)); }
+      } else if (acc.provider && c === acc.provider) { td.append(providerIconImg(acc.provider, 18, acc.email || acc.label || ''), document.createTextNode(c)); }
       else td.textContent = c;
       tr.append(td);
     });

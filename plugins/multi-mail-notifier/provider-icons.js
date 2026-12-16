@@ -1,8 +1,13 @@
 // 各邮箱服务商小图标（内联 SVG data URI，不联网）
+// v1.15.97：颜色与弹窗图标栏统一（popup.js RAIL_PROVIDER_COLORS），
+// Hotmail 橙 #fa6604、Outlook 深蓝 #1a4bbb、Live 浅蓝 #2cb2fc、
+// Gmail 绿 #12b76a、Proton 紫 #d444f1；设置页以前全是蓝 O，跟弹窗对不上。
 const PROVIDER_ICON = {
-  gmail:  { color: '#ea4335', letter: 'G' },
-  outlook:{ color: '#0078d4', letter: 'O' },
-  proton: { color: '#6d4aff', letter: 'P' },
+  gmail:  { color: '#12b76a', letter: 'G' },
+  outlook:{ color: '#1a4bbb', letter: 'O' },
+  hotmail:{ color: '#fa6604', letter: 'H' },
+  live:   { color: '#2cb2fc', letter: 'L' },
+  proton: { color: '#d444f1', letter: 'P' },
 };
 function providerIconSrc(provider, size = 18) {
   const p = PROVIDER_ICON[provider] || { color: '#888', letter: '?' };
@@ -108,11 +113,13 @@ function iconKindForEmail(email) {
   if (d === 'proton.me' || d === 'protonmail.com' || d === 'protonmail.ch' || d === 'pm.me') return 'proton';
   return null;
 }
-function providerIconImg(provider, size = 18) {
+function providerIconImg(provider, size = 18, email = '') {
+  // 按邮箱域名认种类：hotmail/live 虽然 provider 是 outlook，图标颜色要跟弹窗一致
+  const kind = iconKindForEmail(email) || provider;
   const img = document.createElement('img');
-  img.src = providerIconSrc(provider, size);
+  img.src = providerIconSrc(kind, size);
   img.width = size; img.height = size;
   img.style.verticalAlign = '-3px'; img.style.marginRight = '5px';
-  img.alt = provider;
+  img.alt = kind;
   return img;
 }

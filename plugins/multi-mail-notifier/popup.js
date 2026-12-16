@@ -308,7 +308,7 @@ function buildAccountHeader(acc) {
   const name = document.createElement('span');
   name.className = 'acc-name';
   name.textContent = acc.label || acc.email || acc.provider;
-  name.prepend(providerIconImg(acc.provider, 18));
+  name.prepend(providerIconImg(acc.provider, 18, acc.email || acc.label || ''));
   name.style.cursor = 'pointer';
   name.title = '点击打开这个号的收件箱';
   name.onclick = () => { chrome.runtime.sendMessage({ type: 'mmn-open-mailbox', accountId: acc.id }).catch(() => {}); };
