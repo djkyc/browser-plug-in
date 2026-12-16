@@ -12,7 +12,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-powershell -NoProfile -Command "$ext=$env:EXTDIR; $app=$env:APPDIR; (@{extDir=$ext} | ConvertTo-Json) | Set-Content -Encoding UTF8 \"$app\config.json\"; $h=@{name='com.djkyc.mmn_updater';description='Multi Mail Notifier one-click updater';path=\"$app\mmn-updater.exe\";type='stdio';allowed_origins=@('chrome-extension://dhenlcadkkkhhcjmjpgggcojgcajcape/','chrome-extension://ggjdjmgcnfoflhhholenfpkcbdkkhcgo/')}; ($h | ConvertTo-Json) | Set-Content -Encoding UTF8 \"$app\com.djkyc.mmn_updater.json\""
+powershell -NoProfile -Command "$ext=$env:EXTDIR; $app=$env:APPDIR; [IO.File]::WriteAllText(\"$app\config.json\",(@{extDir=$ext} | ConvertTo-Json),(New-Object Text.UTF8Encoding $false)); $h=@{name='com.djkyc.mmn_updater';description='Multi Mail Notifier one-click updater';path=\"$app\mmn-updater.exe\";type='stdio';allowed_origins=@('chrome-extension://dhenlcadkkkhhcjmjpgggcojgcajcape/','chrome-extension://ggjdjmgcnfoflhhholenfpkcbdkkhcgo/')}; [IO.File]::WriteAllText(\"$app\com.djkyc.mmn_updater.json\",($h | ConvertTo-Json),(New-Object Text.UTF8Encoding $false))"
 reg add "HKCU\Software\Google\Chrome\NativeMessagingHosts\com.djkyc.mmn_updater" /ve /t REG_SZ /d "%APPDIR%\com.djkyc.mmn_updater.json" /f >nul
 reg add "HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.djkyc.mmn_updater" /ve /t REG_SZ /d "%APPDIR%\com.djkyc.mmn_updater.json" /f >nul
 echo.

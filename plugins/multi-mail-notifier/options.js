@@ -644,7 +644,7 @@ async function refreshOneClickBtn() {
   const ping = await nativeMsg({ action: 'ping' });
   if (!ping.ok) {
     btn.style.display = 'none';
-    tip.textContent = '想一键自动更新：打开扩展文件夹里的 updater 文件夹，运行一次 install.bat 装助手（只需一次）。';
+    tip.textContent = '想一键自动更新：打开扩展文件夹里的 updater 文件夹，运行一次 install.bat 装助手（只需一次）。' + (ping.error ? '（助手报错：' + ping.error + '）' : '');
     return;
   }
   if (updateInfo && updateInfo.hasUpdate) {
