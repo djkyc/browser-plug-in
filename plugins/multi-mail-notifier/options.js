@@ -662,7 +662,11 @@ document.getElementById('oneClickUpdateBtn').onclick = async () => {
   const { updateInfo } = await chrome.storage.local.get(['updateInfo']);
   if (!updateInfo || !updateInfo.downloadUrl) { tip.textContent = '先点“立即检查更新”。'; return; }
   btn.disabled = true; tip.textContent = '正在下载并覆盖…';
-  const r = await nativeMsg({ action: 'update', url: updateInfo.downloadUrl, version: updateInfo.latestVersion });
+  let r = await nativeMsg({ action: 'update', url: updateInfo.downloadUrl, version: updateInfo.latestVersion });
+  if (!r.ok && updateInfo.downloadUrlDirect && updateInfo.downloadUrlDirect !== updateInfo.downloadUrl) {
+    tip.textContent = '加速下载失败，改直连 GitHub 重试…';
+    r = await nativeMsg({ action: 'update', url: updateInfo.downloadUrlDirect, version: updateInfo.latestVersion });
+  }
   if (r.ok) {
     tip.textContent = `已更新到 v${r.version}，正在重载扩展…`;
     setTimeout(() => chrome.runtime.reload(), 800);

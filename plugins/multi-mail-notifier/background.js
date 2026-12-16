@@ -61,6 +61,8 @@ function dedupeMessages(list) {
 // 发布新版时：manifest 升版号 → 打包新 zip → 把 version.json 里的 version/url/download 改成新的 → 推到 GitHub。
 // 2026-12-14 插件统一移到 plugins/ 下，更新路径跟着改；旧路径 multi-mail-notifier/version.json
 // 在仓库里留了一份兼容文件（发版时同步更新），v1.15.92 及以前装的扩展读旧路径照样能查到新版，别删。
+// v1.15.96：检查更新套第三方加速镜像（gh-proxy / ghfast），都失败再直连 GitHub raw
+const UPDATE_MIRRORS = ['https://gh-proxy.com/', 'https://ghfast.top/'];
 const UPDATE_JSON_URL = 'https://raw.githubusercontent.com/djkyc/browser-plug-in/main/plugins/multi-mail-notifier/version.json';
 const UPDATE_FALLBACK_URL = 'https://github.com/djkyc/browser-plug-in/releases';
 const UPDATE_CHECK_INTERVAL_MIN = 720; // 自动检查间隔：12 小时
@@ -77,13 +79,23 @@ async function checkForUpdate({ manual = false } = {}) {
   const cur = chrome.runtime.getManifest().version;
   const info = { curVersion: cur, checkedAt: Date.now(), latestVersion: null, releaseUrl: null, hasUpdate: false, error: null };
   try {
-    const res = await fetch(UPDATE_JSON_URL, { headers: { 'Accept': 'application/json' } });
-    if (!res.ok) throw new Error('version.json 返回 ' + res.status);
-    const data = await res.json();
+    let data = null, lastErr = null;
+    for (const u of [...UPDATE_MIRRORS.map(p => p + UPDATE_JSON_URL), UPDATE_JSON_URL]) {
+      try {
+        const res = await fetch(u, { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) throw new Error('version.json 返回 ' + res.status);
+        data = await res.json();
+        break;
+      } catch (e) { lastErr = e; }
+    }
+    if (!data) throw lastErr || new Error('检查更新失败');
     const latest = String(data.version || '').replace(/^v/i, '');
     info.latestVersion = latest;
     info.releaseUrl = data.url || data.download || UPDATE_FALLBACK_URL;
-    info.downloadUrl = data.download || info.releaseUrl;
+    info.downloadUrlDirect = data.download || info.releaseUrl;
+    // 下载也套加速镜像（第一个镜像），一键更新失败时助手/设置页再回落直连
+    info.downloadUrl = info.downloadUrlDirect.startsWith('https://github.com/')
+      ? UPDATE_MIRRORS[0] + info.downloadUrlDirect : info.downloadUrlDirect;
     info.hasUpdate = !!latest && compareVersions(latest, cur) > 0;
   } catch (e) {
     info.error = String(e && e.message || e);
