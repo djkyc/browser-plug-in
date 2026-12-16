@@ -50,8 +50,12 @@ async function load() {
       load();
     });
     const cells = [acc.provider, null, String(acc.index ?? 0), String(acc.unread || 0), acc.status || '-'];
-    for (const c of cells) {
+    cells.forEach((c, ci) => {
       const td = document.createElement('td');
+      // v1.15.93：未读/状态格打标记，原地更新按标记找（以前数 td 下标数错一位，
+      // 未读数写进序号格、状态写进未读格，每 5 秒和全量重建来回打架，页面就跳）
+      if (ci === 3) td.dataset.field = 'unread';
+      if (ci === 4) td.dataset.field = 'status';
       if (c === null) {
         // 标签/邮箱可直接改：Proton 后台只给未读数、给不出邮箱地址，改成自己的邮箱地址就能认出来了
         const input = document.createElement('input');
@@ -66,7 +70,7 @@ async function load() {
       } else if (acc.provider && c === acc.provider) { td.append(providerIconImg(acc.provider, 18), document.createTextNode(c)); }
       else td.textContent = c;
       tr.append(td);
-    }
+    });
     const td = document.createElement('td');
     // v1.15.21：登录按钮移到账号表里、放在“打开”前面（不用再翻到下面登录区）
     if (acc.provider === 'gmail' || acc.provider === 'outlook') {
@@ -672,19 +676,30 @@ document.getElementById('resetBtn').onclick = async () => {
   load();
 };
 
-// 设置页不用手动刷新：每 5 秒原地更新未读数和状态；账号增减时（非编辑状态下）重建列表
-setInterval(async () => {
-  const { accounts = [] } = await chrome.storage.local.get(['accounts']);
+// v1.15.93：设置页不用手动刷新，但也不能每轮都全量重建。
+// 后台每 6 秒轮查完都会写一次 accounts，以前 onChanged 直接 load() 全量重建整个页面，
+// 滚动位置和输入焦点全被冲掉，页面就来回跳。现在：未读/状态原地改格子；
+// 只有账号增减/换序（结构变化）才全量重建。
+function updateAccountCells(accounts) {
   for (const acc of accounts) {
     const tr = document.querySelector(`tr[data-acc-id="${CSS.escape(acc.id)}"]`);
     if (!tr) continue;
-    const tds = tr.querySelectorAll('td');
-    if (tds[3]) tds[3].textContent = String(acc.unread || 0);
-    if (tds[4]) tds[4].textContent = acc.status || '-';
+    const unreadTd = tr.querySelector('td[data-field="unread"]');
+    const statusTd = tr.querySelector('td[data-field="status"]');
+    if (unreadTd) unreadTd.textContent = String(acc.unread || 0);
+    if (statusTd) statusTd.textContent = acc.status || '-';
   }
+}
+setInterval(async () => {
+  const { accounts = [] } = await chrome.storage.local.get(['accounts']);
+  updateAccountCells(accounts);
 }, 5000);
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !changes.accounts) return;
+  const oldIds = (changes.accounts.oldValue || []).map(a => a.id).join('|');
+  const newAccounts = changes.accounts.newValue || [];
+  const newIds = newAccounts.map(a => a.id).join('|');
+  if (oldIds === newIds) { updateAccountCells(newAccounts); return; }
   if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#accTable')) return; // 正在改标签，不打断
   load();
 });

@@ -367,6 +367,15 @@ async function diagLog(line) {
   } catch { /* 日志写失败不影响查邮件 */ }
 }
 
+// v1.15.94：同类失败日志限频（默认 10 分钟一条），别每 6 秒刷屏把诊断日志冲掉。
+const _diagThrottle = new Map();
+async function diagLogThrottled(key, line, ms = 10 * 60 * 1000) {
+  const now = Date.now();
+  if (now - (_diagThrottle.get(key) || 0) < ms) return;
+  _diagThrottle.set(key, now);
+  await diagLog(line);
+}
+
 // ---------- Gmail：Atom 只留给“自动发现”找邮箱（service worker 里没有 DOMParser，用正则解析） ----------
 // 查未读和写操作走 Gmail API，见 gmail-oauth.js 的 checkGmailAccount。
 function parseAtom(xml) {
@@ -489,7 +498,9 @@ async function checkProtonAccount(acc) {
   // SRP 查未读的 appversion：优先用浏览器里抄到的当前版（最新），没有才用写死的较新版
   const capturedVer = await getCaptured();
   const srpAppVersion = ((capturedVer.proton || {})[idx] || {}).appversion || 'web-mail@5.0.142.3';
-  if (srp && srp.accessToken && srp.uid) {
+  const cookieCreds = ((await getCaptured()).proton || {})[idx];
+  let triedCookie = false;
+  if (srp && srp.accessToken && srp.uid && !srp.deadAt) {
     headers = {
       'x-pm-uid': srp.uid,
       'Authorization': 'Bearer ' + srp.accessToken,
@@ -499,12 +510,12 @@ async function checkProtonAccount(acc) {
     useCredentials = false;
     srpCreds = srp;
   } else {
-    const captured = await getCaptured();
-    const creds = (captured.proton || {})[idx];
+    const creds = cookieCreds;
     if (!creds || !creds.uid) {
-      await diagLog(`[${acc.label || 'Proton ' + idx}] 无凭证：打开一次 mail.proton.me 登录，等加载完会自动抄 x-pm-uid，之后后台调 conversations`);
+      await diagLogThrottled('proton-nocred-' + idx, `[${acc.label || 'Proton ' + idx}] 无凭证：打开一次 mail.proton.me 登录，等加载完会自动抄 x-pm-uid，之后后台调 conversations；或在设置页用密码重新登录 Proton`);
       return { ...acc, status: 'need-tab', unread: acc.unread || 0, lastCheck: Date.now() };
     }
+    triedCookie = true;
     headers = {
       'x-pm-uid': creds.uid,
       'accept': creds.accept || 'application/vnd.protonmail.v1+json',
@@ -517,7 +528,13 @@ async function checkProtonAccount(acc) {
     if (!srpCreds || refreshed) return false;
     refreshed = true;
     const nt = await ProtonSRP.refreshProtonToken(srpCreds.uid, srpCreds.refreshToken);
-    if (!nt) { await diagLog(`[${acc.label || 'Proton ' + idx}] SRP 刷新失败：refresh_token 过期，需在设置页重新登录 Proton`); return false; }
+    if (!nt) {
+      // v1.15.94：refresh_token 真死了就标记停用，别每 6 秒重试刷日志；设置页重新登录会存新 token 覆盖。
+      const all = await getProtonSrpTokens();
+      if (all[emailKey]) { all[emailKey] = { ...all[emailKey], accessToken: '', refreshToken: '', deadAt: Date.now() }; await saveProtonSrpTokens(all); }
+      await diagLog(`[${acc.label || 'Proton ' + idx}] SRP refresh_token 已过期，已停用自动重试；请在设置页重新登录 Proton，或打开 mail.proton.me 登录该账号后自动抄会话`);
+      return false;
+    }
     const all = await getProtonSrpTokens();
     all[emailKey] = { uid: srpCreds.uid, accessToken: nt.accessToken, refreshToken: nt.refreshToken, email: srpCreds.email || emailKey, updatedAt: Date.now() };
     await saveProtonSrpTokens(all);
@@ -541,7 +558,13 @@ async function checkProtonAccount(acc) {
       });
       if (res.status === 401 || res.status === 403) {
         if (await tryRefreshProton()) continue; // 续上了，重试同一页
-        await diagLog(`[${acc.label || 'Proton ' + idx}] 后台查：HTTP ${res.status}，凭证过期，重开一次 mail.proton.me 重抄`); return { ...acc, status: 'need-tab', unread: acc.unread || 0, lastCheck: Date.now() };
+        // v1.15.94：SRP 死了但浏览器里有抄到的会话，就回落会话继续查，别直接判 need-tab
+        if (!triedCookie && cookieCreds && cookieCreds.uid) {
+          triedCookie = true; srpCreds = null; useCredentials = true;
+          headers = { 'x-pm-uid': cookieCreds.uid, 'accept': cookieCreds.accept || 'application/vnd.protonmail.v1+json', 'x-pm-appversion': cookieCreds.appversion || srpAppVersion };
+          continue;
+        }
+        await diagLogThrottled('proton-401-' + idx, `[${acc.label || 'Proton ' + idx}] 后台查：HTTP ${res.status}，凭证过期；在设置页重新登录 Proton，或打开 mail.proton.me 登录该账号`); return { ...acc, status: 'need-tab', unread: acc.unread || 0, lastCheck: Date.now() };
       }
       if (!res.ok) { await diagLog(`[${acc.label || 'Proton ' + idx}] 后台查：HTTP ${res.status}`); return { ...acc, status: 'error:' + res.status, unread: acc.unread || 0, lastCheck: Date.now() }; }
       const obj = await res.json();

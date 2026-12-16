@@ -390,10 +390,13 @@ async function checkOutlookAccount(acc) {
         // v1.15.88：只留 24 小时内新到的（最新收到）；以前的未读不进列表。
         fresh = parseOutlookMessages(mdata).filter(m => isRecentMail(m.time));
       } else {
-        await diagLog(`[${who}] Graph 取邮件列表：HTTP ${mres.status}，沿用旧列表`);
+        // v1.15.94：真沿用旧列表（同 Gmail，以前 fresh=[] 会把列表和计数清零）
+        await diagLogThrottled('outlook-list-' + acc.id, `[${who}] Graph 取邮件列表：HTTP ${mres.status}，沿用旧列表`);
+        return { ...acc, lastCheck: Date.now() };
       }
     } catch (e) {
-      await diagLog(`[${who}] Graph 取邮件列表异常：${String((e && e.message) || e)}，沿用旧列表`);
+      await diagLogThrottled('outlook-list-ex-' + acc.id, `[${who}] Graph 取邮件列表异常：${String((e && e.message) || e)}，沿用旧列表`);
+      return { ...acc, lastCheck: Date.now() };
     }
     // v1.15.56：includeJunk 开时，连垃圾邮件文件夹一起查（未读数加上，列表合并按时间倒序取前 10，带 junk 标记）
     if ((await getSettings()).includeJunk) {
@@ -409,10 +412,10 @@ async function checkOutlookAccount(acc) {
           fresh = dedupeMessages([...fresh, ...junkMsgs])
             .sort((a, b) => new Date(b.time || 0) - new Date(a.time || 0));
         } else {
-          await diagLog(`[${who}] Graph 取垃圾邮件列表：HTTP ${jmres.status}，只用收件箱列表`);
+          await diagLogThrottled('outlook-junk-' + acc.id, `[${who}] Graph 取垃圾邮件列表：HTTP ${jmres.status}，只用收件箱列表`);
         }
       } catch (e) {
-        await diagLog(`[${who}] Graph 取垃圾邮件列表异常：${String((e && e.message) || e)}，只用收件箱列表`);
+        await diagLogThrottled('outlook-junk-ex-' + acc.id, `[${who}] Graph 取垃圾邮件列表异常：${String((e && e.message) || e)}，只用收件箱列表`);
       }
     }
     const messages = dedupeMessages(fresh).filter(m => !dismissed.has(m.id))

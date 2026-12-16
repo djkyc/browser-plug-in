@@ -262,6 +262,11 @@ async function getGmailTokenProxyUrl() {
   if (u === 'https://mmn-gmail-oauth.dj-badboy.workers.dev') u = G_TOKEN_PROXY_DEFAULT;
   return u;
 }
+// v1.15.94：Worker 请求偶发 Failed to fetch（网络抖动），自动重试一次再报失败
+async function fetchWithRetryOnce(url, opts) {
+  try { return await fetch(url, opts); }
+  catch (e) { await new Promise(r => setTimeout(r, 1200)); return await fetch(url, opts); }
+}
 // 走 Worker 把授权码换成 token。返回 { ok:true, accessToken, refreshToken, expiresIn, scope }
 // 或 { ok:false, error }。token 值只进 storage，永不写进诊断日志。
 async function exchangeGmailCodeForTokens({ code, redirectUri, codeVerifier, clientId }) {
@@ -269,7 +274,7 @@ async function exchangeGmailCodeForTokens({ code, redirectUri, codeVerifier, cli
   if (!proxyUrl) return { ok: false, error: '没配 Gmail 中转 Worker 地址' };
   let res, data;
   try {
-    res = await fetch(proxyUrl, {
+    res = await fetchWithRetryOnce(proxyUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: codeVerifier, client_id: clientId }),
@@ -288,7 +293,7 @@ async function refreshGmailAccessTokenViaProxy({ refreshToken, clientId }) {
   if (!proxyUrl) return { ok: false, error: '没配 Gmail 中转 Worker 地址' };
   let res, data;
   try {
-    res = await fetch(proxyUrl, {
+    res = await fetchWithRetryOnce(proxyUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId }),
@@ -623,6 +628,36 @@ async function silentGmailReauth(accountId, t) {
   return { accessToken: parsed.accessToken, email: t.email || '', scope: parsed.scope || t.scope || '' };
 }
 
+// v1.15.94：把 Google 错误响应体里的 reason/message 记进日志（只记状态码查不出 403 是配额还是权限）
+async function gmailErrorReason(res) {
+  try {
+    const d = await res.clone().json();
+    const e = d && d.error;
+    if (!e) return '';
+    const reason = (e.errors && e.errors[0] && e.errors[0].reason) || e.status || '';
+    return [reason, e.message].filter(Boolean).join(': ').slice(0, 160);
+  } catch { return ''; }
+}
+// v1.15.94：详情缓存——已知的邮件直接用旧列表里的解析结果，只取新 ID 的详情。
+// 以前每 6 秒把收件箱+垃圾箱各 20 封详情全取一遍，配额被打爆报 403。
+async function fetchGmailParsed(acc, ids, accessToken) {
+  const known = new Map((acc.messages || []).filter(m => m && m.id).map(m => [m.id, m]));
+  const unknown = ids.filter(id => !known.has(id));
+  const fetched = new Map();
+  if (unknown.length) {
+    const details = (await Promise.all(unknown.map(async (id) => {
+      try {
+        const dres = await fetch(G_API_BASE + '/users/me/messages/' + encodeURIComponent(id) + '?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=Message-ID', {
+          headers: { 'Authorization': 'Bearer ' + accessToken, 'Accept': 'application/json' },
+        });
+        return dres.ok ? await dres.json() : null;
+      } catch { return null; }
+    }))).filter(Boolean);
+    for (const m of parseGmailMessages(details)) if (m.id) fetched.set(m.id, m);
+  }
+  return ids.map(id => known.get(id) || fetched.get(id)).filter(Boolean);
+}
+
 // ---------- Gmail 查未读：Gmail API ----------
 // 替代 v1.12.0 之前的 Atom feed。返回更新后的账号对象。
 async function checkGmailAccount(acc) {
@@ -656,27 +691,20 @@ async function checkGmailAccount(acc) {
       if (lres.ok) {
         const ldata = await lres.json();
         const ids = (Array.isArray(ldata.messages) ? ldata.messages : []).slice(0, 20).map(m => m.id).filter(Boolean);
-        // v1.15.90：详情并行取（之前一封一封串行，20 封要 20 次往返，是一轮慢的主因）。
-        const details = (await Promise.all(ids.map(async (id) => {
-          try {
-            const dres = await fetch(G_API_BASE + '/users/me/messages/' + encodeURIComponent(id) + '?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=Message-ID', {
-              headers: { 'Authorization': 'Bearer ' + tok.accessToken, 'Accept': 'application/json' },
-            });
-            return dres.ok ? await dres.json() : null;
-          } catch { return null; /* 单封取失败就跳过 */ }
-        }))).filter(Boolean);
-        // 给每封补上网页版链接（Gmail 网页版按 u/<序号> 分账号）
         const idx = acc.index ?? 0;
-        // v1.15.88：只留 24 小时内新到的（最新收到）；以前的未读不进列表。
-        fresh = parseGmailMessages(details).map(m => ({
+        fresh = (await fetchGmailParsed(acc, ids, tok.accessToken)).map(m => ({
           ...m,
           link: m.id ? `https://mail.google.com/mail/u/${idx}/#inbox/${m.id}` : '',
         })).filter(m => isRecentMail(m.time));
       } else {
-        await diagLog(`[${who}] Gmail API 取邮件列表：HTTP ${lres.status}，沿用旧列表`);
+        // v1.15.94：真沿用旧列表（以前 fresh=[] 继续往下走，列表和计数被清零）；记下错误原因
+        const reason = await gmailErrorReason(lres);
+        await diagLogThrottled('gmail-list-' + acc.id, `[${who}] Gmail API 取邮件列表：HTTP ${lres.status}${reason ? '（' + reason + '）' : ''}，沿用旧列表`);
+        return { ...acc, lastCheck: Date.now() };
       }
     } catch (e) {
-      await diagLog(`[${who}] Gmail API 取邮件列表异常：${String((e && e.message) || e)}，沿用旧列表`);
+      await diagLogThrottled('gmail-list-ex-' + acc.id, `[${who}] Gmail API 取邮件列表异常：${String((e && e.message) || e)}，沿用旧列表`);
+      return { ...acc, lastCheck: Date.now() };
     }
     // v1.15.56：includeJunk 开时，连垃圾邮件（SPAM 标签）一起查（未读数加上，列表合并按时间倒序取前 10，带 spam 标记）
     if ((await getSettings()).includeJunk) {
@@ -690,29 +718,20 @@ async function checkGmailAccount(acc) {
         if (lres.ok) {
           const ldata = await lres.json();
           const ids = (Array.isArray(ldata.messages) ? ldata.messages : []).slice(0, 20).map(m => m.id).filter(Boolean);
-          // v1.15.90：垃圾详情也并行取。
-          const details = (await Promise.all(ids.map(async (id) => {
-            try {
-              const dres = await fetch(G_API_BASE + '/users/me/messages/' + encodeURIComponent(id) + '?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=Message-ID', {
-                headers: { 'Authorization': 'Bearer ' + tok.accessToken, 'Accept': 'application/json' },
-              });
-              return dres.ok ? await dres.json() : null;
-            } catch { return null; /* 单封取失败就跳过 */ }
-          }))).filter(Boolean);
           const idx = acc.index ?? 0;
-          // v1.15.85：同上，留未读的 + 2 小时内新到的
-          const spamMsgs = parseGmailMessages(details).map(m => ({
+          const spamMsgs = (await fetchGmailParsed(acc, ids, tok.accessToken)).map(m => ({
             ...m,
-            folder: 'spam',
             link: m.id ? `https://mail.google.com/mail/u/${idx}/#spam/${m.id}` : '',
+            folder: 'spam',
           })).filter(m => isRecentMail(m.time));
           fresh = dedupeMessages([...fresh, ...spamMsgs])
             .sort((a, b) => new Date(b.time || 0) - new Date(a.time || 0));
         } else {
-          await diagLog(`[${who}] Gmail API 取垃圾邮件列表：HTTP ${lres.status}，只用收件箱列表`);
+          const reason = await gmailErrorReason(lres);
+          await diagLogThrottled('gmail-spam-' + acc.id, `[${who}] Gmail API 取垃圾邮件列表：HTTP ${lres.status}${reason ? '（' + reason + '）' : ''}，只用收件箱列表`);
         }
       } catch (e) {
-        await diagLog(`[${who}] Gmail API 取垃圾邮件列表异常：${String((e && e.message) || e)}，只用收件箱列表`);
+        await diagLogThrottled('gmail-spam-ex-' + acc.id, `[${who}] Gmail API 取垃圾邮件列表异常：${String((e && e.message) || e)}，只用收件箱列表`);
       }
     }
     const messages = dedupeMessages(fresh).filter(m => !dismissed.has(m.id))
