@@ -1,0 +1,112 @@
+name: Publish GitHub + Google New Tab
+
+# 本项目隔离流水线：只在本目录或本流水线变更、且提交信息带
+# [release github-google-newtab] 时发布，不构建仓库里其他项目。
+# 发新版：升脚本头 @version + 同步 version.json + CHANGELOG.md 加新一节，
+# 一次提交推送 main（提交信息带上面的标记），剩下的全自动：
+# 校验版号一致 -> 语法检查 -> 建 Release（说明取 CHANGELOG 最新一节）
+# -> 只保留本项目最新 Release，旧的自动删除。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "userscripts/github-google-newtab/**"
+      - ".github/workflows/publish-github-google-newtab.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release github-google-newtab]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read and verify version
+        id: version
+        run: |
+          SCRIPT_VERSION=$(sed -nE 's|^// @version[[:space:]]+([^[:space:]]+).*|\1|p' userscripts/github-google-newtab/github-google-newtab.user.js)
+          JSON_VERSION=$(python3 -c "import json; print(json.load(open('userscripts/github-google-newtab/version.json'))['version'])")
+          if [ -z "$SCRIPT_VERSION" ] || [ "$SCRIPT_VERSION" != "$JSON_VERSION" ]; then
+            echo "::error::version.json ($JSON_VERSION) does not match script metadata ($SCRIPT_VERSION)"
+            exit 1
+          fi
+          echo "version=$SCRIPT_VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=github-google-newtab-v$SCRIPT_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Syntax check
+        run: node --check userscripts/github-google-newtab/github-google-newtab.user.js
+
+      - name: Stage release asset and notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cp userscripts/github-google-newtab/github-google-newtab.user.js "github-google-newtab-v${VERSION}.user.js"
+          python3 - <<'PY'
+          import os, re
+          version = os.environ["VERSION"]
+          changelog = open("userscripts/github-google-newtab/CHANGELOG.md", encoding="utf-8").read()
+          sections = re.split(r"(?m)^## ", changelog)
+          latest = sections[1].strip() if len(sections) > 1 else ""
+          notes = f"GitHub + Google 链接在新标签页打开 v{version}\n\n## {latest}\n\n"
+          notes += (
+              "## 安装\n\n"
+              f"- 下载本 Release 的 `github-google-newtab-v{version}.user.js`，"
+              "用 Tampermonkey / 脚本猫打开安装。\n"
+              "- 或直接打开在线直链安装（之后自动更新）："
+              "https://raw.githubusercontent.com/djkyc/browser-plug-in/main/"
+              "userscripts/github-google-newtab/github-google-newtab.user.js\n"
+              "- 只保留最新版，旧版自动删除。\n"
+          )
+          open("/tmp/release-notes.md", "w", encoding="utf-8").write(notes)
+          print(notes)
+          PY
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "github-google-newtab-v${VERSION}.user.js" --repo "$REPO" --clobber
+            gh release edit "$TAG" --repo "$REPO" \
+              --title "GitHub + Google 链接在新标签页打开 v${VERSION}" \
+              --notes-file /tmp/release-notes.md
+          else
+            gh release create "$TAG" "github-google-newtab-v${VERSION}.user.js" \
+              --repo "$REPO" \
+              --title "GitHub + Google 链接在新标签页打开 v${VERSION}" \
+              --notes-file /tmp/release-notes.md
+          fi
+
+      - name: Delete old releases of this project (keep latest only)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          TAGS=$(gh release list --repo "$REPO" --limit 100 --json tagName --jq ".[].tagName" | grep -E "^github-google-newtab-v" || true)
+          for tag in $TAGS; do
+            if [ "$tag" = "$TAG" ]; then
+              continue
+            fi
+            echo "Deleting old release: $tag"
+            gh release delete "$tag" --repo "$REPO" --yes || true
+            gh api "repos/$REPO/git/refs/tags/$tag" -X DELETE >/dev/null 2>&1 || true
+          done
+
+      - name: Verify release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release view "$TAG" --repo "$REPO" --json tagName,assets --jq '.tagName + " " + ([.assets[].name] | join(","))'
